@@ -68,6 +68,10 @@ goto fail
 :execute
 @rem Setup the command line
 
+if not exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" if exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar.base64" (
+    certutil -decode "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar.base64" "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" >NUL
+    if errorlevel 1 goto fail
+)
 set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
 
 

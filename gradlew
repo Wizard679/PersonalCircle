@@ -114,7 +114,16 @@ case "$( uname )" in                #(
   NONSTOP* )        nonstop=true ;;
 esac
 
-CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+WRAPPER_JAR=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+# GitHub text-only uploads keep a recoverable copy alongside the wrapper.
+# A normal source ZIP already contains the JAR, so this branch is skipped there.
+if [ ! -f "$WRAPPER_JAR" ] && [ -f "$WRAPPER_JAR.base64" ]; then
+    if ! (base64 -d "$WRAPPER_JAR.base64" > "$WRAPPER_JAR" 2>/dev/null || base64 -D "$WRAPPER_JAR.base64" > "$WRAPPER_JAR" 2>/dev/null); then
+        rm -f "$WRAPPER_JAR"
+        die "Unable to restore gradle-wrapper.jar from its base64 copy"
+    fi
+fi
+CLASSPATH=$WRAPPER_JAR
 
 
 # Determine the Java command to use to start the JVM.

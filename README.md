@@ -91,7 +91,7 @@
 
 ## 本地构建
 
-环境：JDK 17、Android SDK 34、Android Gradle Plugin 8.2.2、Gradle Wrapper 8.2.1。
+环境：JDK 17、Android SDK 34、Android Gradle Plugin 8.2.2、Gradle Wrapper 8.2.1。仓库保留 `gradle-wrapper.jar.base64` 恢复副本；二进制 JAR 缺失时，macOS/Linux/Windows 启动脚本会自动还原。
 
 ```bash
 git clone https://github.com/Wizard679/PersonalCircle.git

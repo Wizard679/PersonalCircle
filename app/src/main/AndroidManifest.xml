@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Deliberately no INTERNET, storage, location, contacts, or camera permission. -->
+    <!-- Network is used only for user-configured WebDAV synchronization. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- No storage, location, contacts, microphone, or camera permission. -->
     <queries>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
         <intent><action android:name="android.media.action.VIDEO_CAPTURE" /></intent>
@@ -20,6 +23,8 @@
 
         <activity android:name=".ui.MediaViewerActivity" android:exported="false" />
         <activity android:name=".ui.ComposerActivity" android:exported="false" />
+        <activity android:name=".ui.SearchSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.SyncSettingsActivity" android:exported="false" />
 
         <activity
             android:name=".ui.ShareReceiverActivity"

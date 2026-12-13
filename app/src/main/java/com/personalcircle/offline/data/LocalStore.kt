@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.room.withTransaction
+import com.personalcircle.offline.sync.SyncScheduler
 import com.personalcircle.offline.util.LinkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,7 +44,7 @@ class LocalStore(private val context: Context) {
         val copied = mutableListOf<CopiedMedia>()
         try {
             uris.take(MAX_ATTACHMENTS).forEach { copied += copyToPrivateStorage(it) }
-            db.withTransaction {
+            val postId = db.withTransaction {
                 val postId = dao.insertPost(PostEntity(
                     text = text.trim(),
                     createdAt = createdAt,
@@ -67,6 +68,8 @@ class LocalStore(private val context: Context) {
                 }
                 postId
             }
+            SyncScheduler.requestNow(context)
+            postId
         } catch (error: Throwable) {
             copied.forEach { mediaFile(it.fileName).delete() }
             throw error
@@ -75,28 +78,36 @@ class LocalStore(private val context: Context) {
 
     suspend fun toggleLike(post: PostEntity) = withContext(Dispatchers.IO) {
         dao.updatePost(post.copy(liked = !post.liked))
+        SyncScheduler.requestNow(context)
     }
 
     suspend fun toggleFavorite(post: PostEntity) = withContext(Dispatchers.IO) {
         dao.updatePost(post.copy(favorite = !post.favorite))
+        SyncScheduler.requestNow(context)
     }
 
     suspend fun togglePinned(post: PostEntity) = withContext(Dispatchers.IO) {
         dao.updatePost(post.copy(pinned = !post.pinned))
+        SyncScheduler.requestNow(context)
     }
 
     suspend fun addComment(postId: Long, text: String) = withContext(Dispatchers.IO) {
-        if (text.isNotBlank()) dao.insertComment(CommentEntity(postId = postId, text = text.trim()))
+        if (text.isNotBlank()) {
+            dao.insertComment(CommentEntity(postId = postId, text = text.trim()))
+            SyncScheduler.requestNow(context)
+        }
     }
 
     suspend fun deleteComment(commentId: Long) = withContext(Dispatchers.IO) {
         dao.deleteComment(commentId)
+        SyncScheduler.requestNow(context)
     }
 
     suspend fun deletePost(postId: Long) = withContext(Dispatchers.IO) {
         val content = dao.getPostWithContent(postId) ?: return@withContext
         dao.deletePost(postId)
         content.media.forEach { mediaFile(it.fileName).delete() }
+        SyncScheduler.requestNow(context)
     }
 
     fun mediaFile(fileName: String): File = File(mediaRoot, fileName)

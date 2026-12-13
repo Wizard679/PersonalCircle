@@ -3,6 +3,7 @@ package com.personalcircle.offline.data
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import com.personalcircle.offline.sync.SyncScheduler
 import com.personalcircle.offline.util.LinkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -178,6 +179,7 @@ class ArchiveManager(
                 val importedNames = newFiles.mapTo(mutableSetOf()) { it.name }
                 oldFileNames.filterNot { it in importedNames }.forEach { store.mediaFile(it).delete() }
             }
+            SyncScheduler.requestNow(context)
             pendingPosts.size
         } catch (error: ArchiveException) {
             newFiles.forEach { it.delete() }

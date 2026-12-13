@@ -96,7 +96,7 @@
 ```bash
 git clone https://github.com/Wizard679/PersonalCircle.git
 cd PersonalCircle
-./gradlew testDebugUnitTest lintDebug assembleDebug
+bash ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
 Debug APK 位于：
@@ -108,7 +108,7 @@ app/build/outputs/apk/debug/app-debug.apk
 生成未签名的 Release 包：
 
 ```bash
-./gradlew assembleRelease
+bash ./gradlew assembleRelease
 ```
 
 Release 发布时请使用自己的 keystore 签名。**不要把 keystore、密码或个人存档提交到 GitHub。**

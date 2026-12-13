@@ -24,7 +24,7 @@ round-trip.pca
   "format": "PERSONAL_CIRCLE_ARCHIVE",
   "version": 1,
   "createdAt": 1780000000000,
-  "appVersion": "1.0.0",
+  "appVersion": "1.1.0",
   "postCount": 1,
   "posts": [
     {
@@ -71,4 +71,5 @@ round-trip.pca
 
 - 存档**不加密、不签名**，请保存在可信位置。
 - 不把 Android 私有数据库路径写入存档，因此可跨设备恢复。
-- v1 不包含应用设置，因为当前版本没有需要迁移的账号或云端设置。
+- v1 不包含 WebDAV 凭据、Wi-Fi 开关或其他应用设置，避免把敏感配置带入分享和云端存档。
+- 坚果云同步复用同一格式，不新增 `.pca` 版本；同步策略见 [SYNC.md](SYNC.md)。

@@ -1,74 +1,61 @@
 package com.personalcircle.offline.ui
 
-import android.app.DatePickerDialog
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
+import android.view.MotionEvent
 import android.view.View
-import android.view.inputmethod.InputMethodManager
-import android.widget.Button
+import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.PopupMenu
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.personalcircle.offline.R
-import com.personalcircle.offline.data.AppDatabase
-import com.personalcircle.offline.data.ArchiveManager
-import com.personalcircle.offline.data.CommentEntity
-import com.personalcircle.offline.data.ImportMode
 import com.personalcircle.offline.data.LocalStore
-import com.personalcircle.offline.data.PostEntity
-import com.personalcircle.offline.data.SearchFilter
+import com.personalcircle.offline.data.MediaEntity
+import com.personalcircle.offline.data.PostWithContent
 import com.personalcircle.offline.databinding.ActivityMainBinding
-import kotlinx.coroutines.Job
+import com.personalcircle.offline.sync.SyncScheduler
+import com.personalcircle.offline.util.TimeUtils
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
-    private lateinit var adapter: PostAdapter
-    private val store by lazy { LocalStore(this) }
-    private val archive by lazy { ArchiveManager(this, AppDatabase.get(this), store) }
-    private var refreshJob: Job? = null
+    private lateinit var store: LocalStore
+    private lateinit var postAdapter: PostAdapter
     private var query = ""
-    private var kind = "ALL"
-    private var favoritesOnly = false
-    private var startAt = 0L
-    private var endAt = Long.MAX_VALUE
-    private var pendingImportMode = ImportMode.MERGE
+    private var type = "ALL"
+    private var dateRange: LongRange? = null
+    private var pullDistance = 0f
+    private var lastTouchY = 0f
+    private var trackingCoverGesture = false
+    private val hideHint = Runnable { binding.gestureHint.visibility = View.GONE }
 
-    private val exportLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data ?: return@registerForActivityResult
-        if (result.resultCode != RESULT_OK) return@registerForActivityResult
-        lifecycleScope.launch {
-            binding.progress.isVisible = true
-            runCatching { archive.export(uri) }
-                .onSuccess { Toast.makeText(this@MainActivity, "已导出 $it 条动态及全部附件", Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(this@MainActivity, "导出失败：${it.message}", Toast.LENGTH_LONG).show() }
-            binding.progress.isVisible = false
-        }
-    }
-
-    private val importLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data ?: return@registerForActivityResult
-        if (result.resultCode != RESULT_OK) return@registerForActivityResult
-        lifecycleScope.launch {
-            binding.progress.isVisible = true
-            runCatching { archive.import(uri, pendingImportMode) }
-                .onSuccess {
-                    Toast.makeText(this@MainActivity, "已导入 $it 条动态", Toast.LENGTH_LONG).show()
-                    refresh()
-                }
-                .onFailure { Toast.makeText(this@MainActivity, "导入失败：${it.message}", Toast.LENGTH_LONG).show() }
-            binding.progress.isVisible = false
+    private val searchLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) {
+            it.data?.let { data ->
+                query = data.getStringExtra(SearchSettingsActivity.RESULT_QUERY).orEmpty()
+                type = data.getStringExtra(SearchSettingsActivity.RESULT_TYPE) ?: "ALL"
+                val start = data.getLongExtra(SearchSettingsActivity.RESULT_START, -1L)
+                val end = data.getLongExtra(SearchSettingsActivity.RESULT_END, -1L)
+                dateRange = if (start >= 0 && end >= start) start..end else null
+            }
         }
     }
 
@@ -76,247 +63,312 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        adapter = PostAdapter(
-            store = store,
-            onLike = { post -> updatePost(post) { store.toggleLike(it) } },
-            onFavorite = { post -> updatePost(post) { store.toggleFavorite(it) } },
-            onComment = { showCommentDialog(it) },
-            onDelete = { confirmDelete(it) },
-            onPin = { post -> updatePost(post) { store.togglePinned(it) } },
-            onDeleteComment = { confirmDeleteComment(it) }
-        )
-        binding.postList.layoutManager = LinearLayoutManager(this)
-        binding.postList.adapter = adapter
-        binding.postList.setHasFixedSize(false)
-
+        store = LocalStore(this)
+        setupTimeline()
         binding.addButton.setOnClickListener { startActivity(Intent(this, ComposerActivity::class.java)) }
-        binding.addButton.setOnLongClickListener {
-            startActivity(Intent(this, ComposerActivity::class.java))
-            true
-        }
-        binding.searchButton.setOnClickListener {
-            binding.searchInput.requestFocus()
-            getSystemService(InputMethodManager::class.java)?.showSoftInput(binding.searchInput, InputMethodManager.SHOW_IMPLICIT)
-        }
-        binding.searchInput.doAfterTextChanged {
-            query = it?.toString().orEmpty()
-            refresh()
-        }
-        binding.menuButton.setOnClickListener { showMainMenu() }
-        setupFilterButtons()
-        refresh()
+        binding.searchButton.setOnClickListener { openSearchSettings() }
+        binding.backToTimeline.setOnClickListener { binding.postList.smoothScrollToPosition(0) }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (binding.postList.computeVerticalScrollOffset() > dp(70)) {
+                    binding.postList.smoothScrollToPosition(0)
+                } else {
+                    finish()
+                }
+            }
+        })
+        loadTimeline()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::adapter.isInitialized) refresh()
+        window.statusBarColor = Color.rgb(48, 54, 60)
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        if (::store.isInitialized) {
+            SyncScheduler.ensureScheduled(this)
+            SyncScheduler.requestNow(this)
+            loadTimeline()
+        }
     }
 
-    private fun setupFilterButtons() {
-        val mapping = mapOf(
-            binding.filterAll to "ALL",
-            binding.filterImages to "IMAGE",
-            binding.filterVideos to "VIDEO",
-            binding.filterAudio to "AUDIO",
-            binding.filterFiles to "FILE",
-            binding.filterLinks to "LINK"
+    private fun setupTimeline() {
+        postAdapter = PostAdapter(
+            onActions = ::showPostActions,
+            onShowMedia = ::showMedia,
+            onOpenAttachment = ::openAttachment,
+            onOpenLink = { openLink(it.post.linkUrl, it.post.sourcePackage) },
+            onOpenLocation = ::openLocation
         )
-        mapping.forEach { (button, filter) ->
-            button.setOnClickListener {
-                kind = filter
-                if (filter == "ALL") favoritesOnly = false
-                updateFilterButtons()
-                refresh()
+        val coverAdapter = CoverAdapter(coverTouchListener)
+        binding.postList.layoutManager = LinearLayoutManager(this)
+        binding.postList.adapter = ConcatAdapter(coverAdapter, postAdapter)
+        binding.postList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                updateTopBar(recyclerView.computeVerticalScrollOffset())
             }
-        }
-        binding.filterFavorites.setOnClickListener {
-            favoritesOnly = !favoritesOnly
-            updateFilterButtons()
-            refresh()
-        }
-        binding.dateFilter.setOnClickListener { showDateFilter() }
-        updateFilterButtons()
+        })
+        updateTopBar(0)
     }
 
-    private fun updateFilterButtons() {
-        val selectedColor = getColor(R.color.white)
-        val normalColor = getColor(R.color.teal_dark)
-        mapOf(
-            binding.filterAll to "ALL", binding.filterImages to "IMAGE", binding.filterVideos to "VIDEO",
-            binding.filterAudio to "AUDIO", binding.filterFiles to "FILE", binding.filterLinks to "LINK"
-        ).forEach { (button, value) ->
-            button.isSelected = kind == value
-            button.setTextColor(if (kind == value) selectedColor else normalColor)
+    private fun updateTopBar(offset: Int) {
+        val fraction = (offset / dp(150).toFloat()).coerceIn(0f, 1f)
+        binding.topBar.setBackgroundColor(ColorUtils.setAlphaComponent(Color.WHITE, (fraction * 250).toInt()))
+        val contentColor = ColorUtils.blendARGB(Color.WHITE, ContextCompat.getColor(this, R.color.text_primary), fraction)
+        binding.titleText.setTextColor(contentColor)
+        listOf(binding.searchButton, binding.addButton, binding.backToTimeline).forEach {
+            ImageViewCompat.setImageTintList(it, android.content.res.ColorStateList.valueOf(contentColor))
         }
-        binding.filterFavorites.isSelected = favoritesOnly
-        binding.filterFavorites.setTextColor(if (favoritesOnly) selectedColor else normalColor)
-        binding.dateFilter.isSelected = startAt != 0L || endAt != Long.MAX_VALUE
-        binding.dateFilter.setTextColor(if (binding.dateFilter.isSelected) selectedColor else normalColor)
+        val deepInTimeline = offset > dp(110)
+        binding.backToTimeline.visibility = if (deepInTimeline || hasActiveFilters()) View.VISIBLE else View.GONE
+        binding.titleText.text = when {
+            hasActiveFilters() -> "搜索结果"
+            deepInTimeline -> "朋友圈"
+            else -> "个人圈"
+        }
     }
 
-    private fun refresh() {
-        if (!::binding.isInitialized) return
-        refreshJob?.cancel()
-        refreshJob = lifecycleScope.launch {
-            val filter = SearchFilter(query, kind, favoritesOnly, startAt, endAt)
-            val items = store.search(filter)
-            adapter.submitList(items) {
-                binding.emptyView.isVisible = items.isEmpty()
-                binding.emptyView.text = if (items.isNotEmpty() || (query.isBlank() && kind == "ALL" && !favoritesOnly && startAt == 0L && endAt == Long.MAX_VALUE)) {
-                    getString(R.string.empty_timeline)
+    @SuppressLint("ClickableViewAccessibility")
+    private val coverTouchListener = View.OnTouchListener { view, event ->
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (binding.postList.canScrollVertically(-1)) return@OnTouchListener false
+                trackingCoverGesture = true
+                pullDistance = 0f
+                lastTouchY = event.y
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!trackingCoverGesture) return@OnTouchListener false
+                val delta = lastTouchY - event.y
+                lastTouchY = event.y
+                pullDistance = (pullDistance + delta).coerceAtLeast(0f)
+                if (pullDistance > dp(4)) {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                    binding.timelineContainer.translationY = -(pullDistance * 0.22f).coerceAtMost(dp(72).toFloat())
+                    binding.gestureHint.text = "再次上滑进入搜索与设置"
+                    binding.gestureHint.visibility = View.VISIBLE
                 } else {
-                    "没有匹配的动态\n可尝试更换关键词、分类或时间范围"
+                    view.parent?.requestDisallowInterceptTouchEvent(false)
                 }
             }
-            binding.coverHeader.isVisible = query.isBlank() && kind == "ALL" && !favoritesOnly && startAt == 0L && endAt == Long.MAX_VALUE
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!trackingCoverGesture) return@OnTouchListener false
+                trackingCoverGesture = false
+                view.parent?.requestDisallowInterceptTouchEvent(false)
+                val shouldOpen = event.actionMasked == MotionEvent.ACTION_UP && pullDistance > dp(42)
+                resetCoverPull()
+                if (shouldOpen) {
+                    binding.gestureHint.visibility = View.GONE
+                    openSearchSettings()
+                } else {
+                    showGestureHint("再次上滑进入搜索与设置")
+                }
+            }
         }
+        false
     }
 
-    private fun updatePost(post: PostEntity, action: suspend (PostEntity) -> Unit) {
+    private fun resetCoverPull() {
+        binding.timelineContainer.animate().translationY(0f).setDuration(220).start()
+        pullDistance = 0f
+    }
+
+    private fun showGestureHint(message: String) {
+        binding.gestureHint.removeCallbacks(hideHint)
+        binding.gestureHint.text = message
+        binding.gestureHint.visibility = View.VISIBLE
+        binding.gestureHint.postDelayed(hideHint, 1800)
+    }
+
+    private fun openSearchSettings() {
+        resetCoverPull()
+        searchLauncher.launch(Intent(this, SearchSettingsActivity::class.java).apply {
+            putExtra(SearchSettingsActivity.RESULT_QUERY, query)
+            putExtra(SearchSettingsActivity.RESULT_TYPE, type)
+            dateRange?.let {
+                putExtra(SearchSettingsActivity.RESULT_START, it.first)
+                putExtra(SearchSettingsActivity.RESULT_END, it.last)
+            }
+        })
+    }
+
+    private fun loadTimeline() {
+        binding.progress.visibility = View.VISIBLE
         lifecycleScope.launch {
-            action(post)
-            refresh()
+            runCatching {
+                store.search(com.personalcircle.offline.data.SearchFilter(
+                    query = query,
+                    kind = type,
+                    startAt = dateRange?.first ?: 0L,
+                    endAt = dateRange?.last ?: Long.MAX_VALUE
+                ))
+            }
+                .onSuccess { posts ->
+                    postAdapter.submitList(posts)
+                    binding.emptyView.visibility = if (posts.isEmpty()) View.VISIBLE else View.GONE
+                    binding.emptyView.text = if (hasActiveFilters()) "没有符合条件的动态\n可进入搜索与设置清除筛选" else getString(R.string.empty_timeline)
+                    updateTopBar(binding.postList.computeVerticalScrollOffset())
+                }
+                .onFailure { toast(it.message ?: "读取失败") }
+            binding.progress.visibility = View.GONE
         }
     }
 
-    private fun showCommentDialog(post: PostEntity) {
-        val input = EditText(this).apply {
-            hint = "写下一条本地评论"
-            minLines = 2
-            setPadding(36, 24, 36, 12)
+    private fun hasActiveFilters() = query.isNotBlank() || type != "ALL" || dateRange != null
+
+    private fun showPostActions(content: PostWithContent) {
+        val post = content.post
+        val labels = mutableListOf(
+            if (post.liked) "取消赞" else "赞",
+            "评论${if (content.comments.isNotEmpty()) "（${content.comments.size}）" else ""}",
+            if (post.favorite) "取消收藏" else "收藏",
+            if (post.pinned) "取消置顶" else "置顶",
+            "分享",
+            "删除"
+        )
+        val actions = mutableListOf<() -> Unit>(
+            { update { store.toggleLike(post) } },
+            { showComments(content) },
+            { update { store.toggleFavorite(post) } },
+            { update { store.togglePinned(post) } },
+            { sharePost(content) },
+            { confirmDelete(post.id) }
+        )
+        if (post.linkUrl.isNotBlank()) {
+            labels.add(labels.size - 1, "打开原链接")
+            actions.add(actions.size - 1) { openLink(post.linkUrl, post.sourcePackage) }
         }
+        AlertDialog.Builder(this)
+            .setItems(labels.toTypedArray()) { _, which -> actions[which]() }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showComments(content: PostWithContent) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), 0)
+        }
+        if (content.comments.isEmpty()) {
+            container.addView(TextView(this).apply {
+                text = "还没有评论"
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                setPadding(0, dp(12), 0, dp(12))
+            })
+        } else {
+            content.comments.forEach { comment ->
+                container.addView(TextView(this).apply {
+                    text = "我：${comment.text}\n${TimeUtils.format(comment.createdAt)}"
+                    textSize = 14f
+                    setPadding(0, dp(10), 0, dp(10))
+                    setOnLongClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setMessage("删除这条评论？")
+                            .setPositiveButton("删除") { _, _ -> update { store.deleteComment(comment.id) } }
+                            .setNegativeButton("取消", null).show()
+                        true
+                    }
+                })
+            }
+        }
+        val input = EditText(this).apply {
+            hint = "写评论…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 1
+            maxLines = 4
+        }
+        container.addView(input)
         AlertDialog.Builder(this)
             .setTitle("评论")
-            .setView(input)
-            .setPositiveButton("保存") { _, _ ->
-                lifecycleScope.launch {
-                    store.addComment(post.id, input.text.toString())
-                    refresh()
-                }
+            .setView(container)
+            .setPositiveButton("发布") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isNotEmpty()) update { store.addComment(content.post.id, text) }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton("关闭", null)
             .show()
     }
 
-    private fun confirmDelete(post: PostEntity) {
+    private fun confirmDelete(postId: Long) {
         AlertDialog.Builder(this)
-            .setTitle("删除这条动态？")
-            .setMessage("正文、评论和本地附件都会被删除，此操作无法撤销。")
-            .setPositiveButton("删除") { _, _ ->
-                lifecycleScope.launch {
-                    store.deletePost(post.id)
-                    refresh()
-                }
-            }
+            .setTitle("删除动态")
+            .setMessage("将同时删除这条动态的评论与本地附件，此操作不可撤销。坚果云已有存档不会被立即删除。")
             .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ -> update { store.deletePost(postId) } }
             .show()
     }
 
-    private fun confirmDeleteComment(comment: CommentEntity) {
-        AlertDialog.Builder(this)
-            .setMessage("删除评论“${comment.text}”？")
-            .setPositiveButton("删除") { _, _ ->
-                lifecycleScope.launch { store.deleteComment(comment.id); refresh() }
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun showMainMenu() {
-        PopupMenu(this, binding.menuButton).apply {
-            menu.add("导出完整存档（.pca）")
-            menu.add("合并导入存档")
-            menu.add("清空并恢复存档")
-            menu.add("功能与隐私说明")
-            setOnMenuItemClickListener { item ->
-                when (item.title.toString()) {
-                    "导出完整存档（.pca）" -> launchExport()
-                    "合并导入存档" -> launchImport(ImportMode.MERGE)
-                    "清空并恢复存档" -> confirmReplaceImport()
-                    else -> showAbout()
-                }
-                true
-            }
-            show()
+    private fun update(block: suspend () -> Unit) {
+        lifecycleScope.launch {
+            runCatching { block() }.onFailure { toast(it.message ?: "操作失败") }
+            loadTimeline()
         }
     }
 
-    private fun launchExport() {
-        val date = SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date())
-        exportLauncher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
-            putExtra(Intent.EXTRA_TITLE, "个人圈存档-$date.pca")
-        })
+    private fun sharePost(content: PostWithContent) {
+        val text = buildString {
+            append(content.post.text.ifBlank { content.post.linkTitle })
+            content.post.linkUrl.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
+            if (content.media.isNotEmpty()) append("\n[个人圈附件：${content.media.joinToString { it.originalName }}]")
+        }
+        runCatching {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }, "分享这条动态"))
+        }.onFailure { toast("没有可处理分享的应用") }
     }
 
-    private fun launchImport(mode: ImportMode) {
-        pendingImportMode = mode
-        importLauncher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/octet-stream"))
-        })
-    }
-
-    private fun confirmReplaceImport() {
-        AlertDialog.Builder(this)
-            .setTitle("清空并恢复存档？")
-            .setMessage("当前个人圈会被存档内容替换。建议先导出当前存档。此操作无法撤销。")
-            .setPositiveButton("选择存档") { _, _ -> launchImport(ImportMode.REPLACE) }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun showDateFilter() {
-        val options = arrayOf("全部时间", "最近 7 天", "最近 30 天", "今年", "自定义日期范围")
-        AlertDialog.Builder(this).setTitle("按发布时间筛选").setItems(options) { _, which ->
-            val now = System.currentTimeMillis()
-            when (which) {
-                0 -> { startAt = 0; endAt = Long.MAX_VALUE }
-                1 -> { startAt = now - 7L * 86400000L; endAt = Long.MAX_VALUE }
-                2 -> { startAt = now - 30L * 86400000L; endAt = Long.MAX_VALUE }
-                3 -> {
-                    startAt = Calendar.getInstance().apply { set(Calendar.DAY_OF_YEAR, 1); setStartOfDay() }.timeInMillis
-                    endAt = Long.MAX_VALUE
-                }
-                4 -> { pickCustomStart(); return@setItems }
+    private fun showMedia(content: PostWithContent) {
+        val scroll = ScrollView(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        content.media.forEach { media ->
+            when (media.kind) {
+                "IMAGE" -> container.addView(ImageView(this).apply {
+                    layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(310)).apply {
+                        bottomMargin = dp(12)
+                    }
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    adjustViewBounds = true
+                    com.personalcircle.offline.util.ThumbnailLoader.load(store.mediaFile(media.fileName), false, this)
+                    setOnClickListener { openAttachment(media) }
+                    contentDescription = media.originalName
+                })
+                else -> container.addView(TextView(this).apply {
+                    text = when (media.kind) {
+                        "VIDEO" -> "▶ 播放视频\n${media.originalName}"
+                        "AUDIO" -> "♫ 播放音频\n${media.originalName}"
+                        else -> "▤ 打开文档\n${media.originalName}"
+                    }
+                    textSize = 16f
+                    setPadding(dp(12), dp(22), dp(12), dp(22))
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.author_blue))
+                    setOnClickListener { openAttachment(media) }
+                })
             }
-            updateFilterButtons()
-            refresh()
-        }.show()
+        }
+        AlertDialog.Builder(this).setTitle("本地附件").setView(scroll).setPositiveButton("关闭", null).show()
     }
 
-    private fun pickCustomStart() {
-        val calendar = Calendar.getInstance()
-        DatePickerDialog(this, { _, year, month, day ->
-            val start = Calendar.getInstance().apply { set(year, month, day); setStartOfDay() }
-            DatePickerDialog(this, { _, endYear, endMonth, endDay ->
-                val end = Calendar.getInstance().apply {
-                    set(endYear, endMonth, endDay, 23, 59, 59)
-                    set(Calendar.MILLISECOND, 999)
-                }
-                startAt = minOf(start.timeInMillis, end.timeInMillis)
-                endAt = maxOf(start.timeInMillis, end.timeInMillis)
-                updateFilterButtons()
-                refresh()
-            }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).apply {
-                setTitle("选择结束日期")
-            }.show()
-        }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).apply {
-            setTitle("选择开始日期")
-        }.show()
+    private fun openAttachment(media: MediaEntity) {
+        com.personalcircle.offline.util.ExternalOpener.openMedia(this, store, media)
     }
 
-    private fun Calendar.setStartOfDay() {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    private fun openLocation(location: String) {
+        if (location.isBlank()) return
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(location)}")))
+        }.onFailure { toast("没有可用的地图应用") }
     }
 
-    private fun showAbout() {
-        AlertDialog.Builder(this)
-            .setTitle("个人圈 1.0.0")
-            .setMessage("单机离线朋友圈式记录工具。\n\n支持文字、照片、视频、音频、文档、链接、点赞、评论、收藏、置顶、联合检索、日期筛选和完整存档。\n\n应用不申请联网权限，不读取通讯录、定位或系统相册。只有通过系统选择器或分享入口主动交给个人圈的内容才会被保存。\n\n好友、可见分组和云同步不适用于单机使用。")
-            .setPositiveButton("知道了", null)
-            .show()
+    private fun openLink(url: String, sourcePackage: String = "") {
+        if (url.isBlank()) return
+        com.personalcircle.offline.util.ExternalOpener.openLink(this, url, sourcePackage)
     }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

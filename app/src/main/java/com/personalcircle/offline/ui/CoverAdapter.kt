@@ -9,13 +9,15 @@ import com.personalcircle.offline.databinding.ItemCoverBinding
 class CoverAdapter(
     private val touchListener: View.OnTouchListener
 ) : RecyclerView.Adapter<CoverAdapter.CoverViewHolder>() {
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CoverViewHolder {
-        val binding = ItemCoverBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        binding.coverRoot.setOnTouchListener(touchListener)
-        return CoverViewHolder(binding)
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CoverViewHolder =
+        CoverViewHolder(ItemCoverBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onBindViewHolder(holder: CoverViewHolder, position: Int) {
+        holder.binding.coverRoot.setOnTouchListener(touchListener)
     }
 
-    override fun onBindViewHolder(holder: CoverViewHolder, position: Int) = Unit
-    override fun getItemCount() = 1
-    class CoverViewHolder(binding: ItemCoverBinding) : RecyclerView.ViewHolder(binding.root)
+    override fun getItemCount(): Int = 1
+
+    class CoverViewHolder(val binding: ItemCoverBinding) : RecyclerView.ViewHolder(binding.root)
 }

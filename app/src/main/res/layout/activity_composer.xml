@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/white"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="12dp">
+        <ImageButton android:id="@+id/backButton" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="返回" android:src="@drawable/ic_back" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="记录此刻" style="@style/ToolbarTitle" />
+        <TextView android:id="@+id/saveButton" android:layout_width="wrap_content" android:layout_height="42dp" android:background="@drawable/bg_avatar" android:gravity="center" android:paddingHorizontal="20dp" android:text="保存" android:textColor="@color/white" android:textSize="15sp" android:textStyle="bold" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+            <EditText
+                android:id="@+id/textInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@null"
+                android:gravity="top"
+                android:hint="这一刻，想记下什么？"
+                android:inputType="textMultiLine|textCapSentences"
+                android:lineSpacingExtra="4dp"
+                android:minHeight="150dp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="#9AA3A0"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/attachmentCount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="最多 9 个附件，文件会复制到应用私有目录"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <GridLayout
+                android:id="@+id/mediaPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:columnCount="2"
+                android:orientation="horizontal" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+                <Button android:id="@+id/pickButton" android:layout_width="match_parent" android:layout_height="48dp" android:text="选择照片 / 视频 / 音频 / 文档" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <Button android:id="@+id/cameraButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="拍摄照片" />
+                    <Button android:id="@+id/videoButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="拍摄视频" />
+                </LinearLayout>
+                <Button android:id="@+id/linkButton" android:layout_width="match_parent" android:layout_height="48dp" android:text="添加链接 / 音乐地址" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/linkFields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <EditText android:id="@+id/linkInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https:// 或音乐 App 的链接" android:inputType="textUri" android:maxLines="3" />
+                <EditText android:id="@+id/linkTitleInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="链接标题（例如：歌曲名）" android:maxLines="2" />
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/locationInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="手动记录地点（不读取定位）"
+                android:maxLines="1" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="正文草稿会自动保存在本机。个人圈不申请联网权限；点击已保存的音乐链接时，会尝试唤起来源 App。"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </ScrollView>
+
+    <ProgressBar android:id="@+id/progress" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone" />
+</LinearLayout>

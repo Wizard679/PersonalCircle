@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">个人圈</string>
     <string name="search_hint">搜索正文、评论、链接或文件名</string>
-    <string name="empty_timeline">还没有动态\n点右上角“＋”记录此刻，或从其他 App 分享到个人圈</string>
+    <string name="empty_timeline">还没有动态\n点右上角相机记录此刻，或从其他 App 分享到个人圈</string>
     <string name="export_archive">导出存档</string>
     <string name="import_archive">导入存档</string>
 </resources>

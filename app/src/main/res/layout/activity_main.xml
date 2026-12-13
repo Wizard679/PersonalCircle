@@ -1,32 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/timelineContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/timeline_background"
-    android:orientation="vertical">
+    android:background="@color/timeline_background">
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/postList"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingBottom="24dp" />
+
+    <TextView
+        android:id="@+id/emptyView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:lineSpacingExtra="8dp"
+        android:padding="32dp"
+        android:text="@string/empty_timeline"
+        android:textColor="@color/text_secondary"
+        android:textSize="15sp" />
 
     <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="58dp"
-        android:background="@color/white"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="18dp"
-        android:paddingEnd="6dp">
+        android:paddingStart="4dp"
+        android:paddingEnd="5dp">
+
+        <ImageButton
+            android:id="@+id/backToTimeline"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="返回朋友圈"
+            android:src="@drawable/ic_back"
+            android:visibility="gone" />
 
         <TextView
+            android:id="@+id/titleText"
+            style="@style/ToolbarTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:text="个人圈"
-            style="@style/ToolbarTitle" />
+            android:text="个人圈" />
 
         <ImageButton
             android:id="@+id/searchButton"
             android:layout_width="46dp"
             android:layout_height="46dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="搜索"
+            android:contentDescription="搜索与设置"
             android:src="@drawable/ic_search" />
 
         <ImageButton
@@ -35,133 +66,29 @@
             android:layout_height="46dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="发布动态"
-            android:src="@drawable/ic_add" />
-
-        <ImageButton
-            android:id="@+id/menuButton"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="更多功能"
-            android:src="@drawable/ic_more" />
+            android:src="@drawable/ic_camera" />
     </LinearLayout>
 
-    <FrameLayout
-        android:id="@+id/coverHeader"
-        android:layout_width="match_parent"
-        android:layout_height="142dp"
-        android:background="@drawable/bg_cover">
+    <ProgressBar
+        android:id="@+id/progress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:visibility="gone" />
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:layout_margin="20dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:gravity="end"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="我的个人圈"
-                    android:textColor="@color/white"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="离线记录 · 只属于自己"
-                    android:textColor="#D9F1EA"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="58dp"
-                android:layout_height="58dp"
-                android:background="@drawable/bg_avatar"
-                android:gravity="center"
-                android:text="我"
-                android:textColor="@color/white"
-                android:textSize="24sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <EditText
-        android:id="@+id/searchInput"
-        android:layout_width="match_parent"
-        android:layout_height="50dp"
-        android:background="@color/white"
-        android:drawableStart="@drawable/ic_search"
-        android:drawablePadding="10dp"
-        android:hint="@string/search_hint"
-        android:imeOptions="actionSearch"
-        android:inputType="text"
-        android:maxLines="1"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:textSize="14sp" />
-
-    <HorizontalScrollView
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:background="@color/white"
-        android:paddingStart="10dp"
-        android:paddingTop="7dp"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-            <Button android:id="@+id/filterAll" style="@style/FilterButton" android:text="全部" />
-            <Button android:id="@+id/filterImages" style="@style/FilterButton" android:text="照片" />
-            <Button android:id="@+id/filterVideos" style="@style/FilterButton" android:text="视频" />
-            <Button android:id="@+id/filterAudio" style="@style/FilterButton" android:text="音频" />
-            <Button android:id="@+id/filterFiles" style="@style/FilterButton" android:text="文档" />
-            <Button android:id="@+id/filterLinks" style="@style/FilterButton" android:text="链接" />
-            <Button android:id="@+id/filterFavorites" style="@style/FilterButton" android:text="收藏" />
-            <Button android:id="@+id/dateFilter" style="@style/FilterButton" android:text="时间" />
-        </LinearLayout>
-    </HorizontalScrollView>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/postList"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingTop="6dp"
-            android:paddingBottom="16dp" />
-
-        <TextView
-            android:id="@+id/emptyView"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:lineSpacingExtra="8dp"
-            android:padding="32dp"
-            android:text="@string/empty_timeline"
-            android:textColor="@color/text_secondary"
-            android:textSize="15sp" />
-
-        <ProgressBar
-            android:id="@+id/progress"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:visibility="gone" />
-    </FrameLayout>
-</LinearLayout>
+    <TextView
+        android:id="@+id/gestureHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="42dp"
+        android:background="@drawable/bg_gesture_hint"
+        android:paddingStart="18dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp"
+        android:text="再次上滑进入搜索与设置"
+        android:textColor="@color/white"
+        android:textSize="13sp"
+        android:visibility="gone" />
+</FrameLayout>

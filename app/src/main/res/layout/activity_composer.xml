@@ -93,7 +93,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="正文草稿会自动保存在本机。个人圈不申请联网权限；点击已保存的音乐链接时，会尝试唤起来源 App。"
+                android:text="正文草稿会自动保存在本机。只有配置坚果云后才会联网同步；点击已保存的音乐链接时，会尝试唤起来源 App。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>

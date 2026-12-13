@@ -68,8 +68,8 @@ goto fail
 :execute
 @rem Setup the command line
 
-if not exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" if exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar.base64" (
-    certutil -decode "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar.base64" "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" >NUL
+if not exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$w='%APP_HOME%\gradle\wrapper\gradle-wrapper.jar'; $t=$w+'.tmp'; Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/gradle/gradle/v8.2.1/gradle/wrapper/gradle-wrapper.jar' -OutFile $t; if ((Get-FileHash -Algorithm SHA256 $t).Hash.ToLower() -ne 'a8451eeda314d0568b5340498b36edf147a8f0d692c5ff58082d477abe9146e4') { Remove-Item -Force $t; exit 1 }; Move-Item -Force $t $w"
     if errorlevel 1 goto fail
 )
 set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar

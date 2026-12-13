@@ -115,13 +115,31 @@ case "$( uname )" in                #(
 esac
 
 WRAPPER_JAR=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
-# GitHub text-only uploads keep a recoverable copy alongside the wrapper.
-# A normal source ZIP already contains the JAR, so this branch is skipped there.
-if [ ! -f "$WRAPPER_JAR" ] && [ -f "$WRAPPER_JAR.base64" ]; then
-    if ! (base64 -d "$WRAPPER_JAR.base64" > "$WRAPPER_JAR" 2>/dev/null || base64 -D "$WRAPPER_JAR.base64" > "$WRAPPER_JAR" 2>/dev/null); then
-        rm -f "$WRAPPER_JAR"
-        die "Unable to restore gradle-wrapper.jar from its base64 copy"
+# Text-only source hosts may omit the binary JAR. Restore the official
+# Gradle v8.2.1 wrapper and verify it before executing any downloaded code.
+if [ ! -f "$WRAPPER_JAR" ]; then
+    WRAPPER_TMP="$WRAPPER_JAR.tmp"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fL "https://raw.githubusercontent.com/gradle/gradle/v8.2.1/gradle/wrapper/gradle-wrapper.jar" -o "$WRAPPER_TMP" || die "Unable to download the Gradle wrapper"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -O "$WRAPPER_TMP" "https://raw.githubusercontent.com/gradle/gradle/v8.2.1/gradle/wrapper/gradle-wrapper.jar" || die "Unable to download the Gradle wrapper"
+    else
+        die "curl or wget is required to restore the Gradle wrapper"
     fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        WRAPPER_SHA=$(sha256sum "$WRAPPER_TMP")
+    elif command -v shasum >/dev/null 2>&1; then
+        WRAPPER_SHA=$(shasum -a 256 "$WRAPPER_TMP")
+    else
+        rm -f "$WRAPPER_TMP"
+        die "sha256sum or shasum is required to verify the Gradle wrapper"
+    fi
+    WRAPPER_SHA=${WRAPPER_SHA%% *}
+    if [ "$WRAPPER_SHA" != "a8451eeda314d0568b5340498b36edf147a8f0d692c5ff58082d477abe9146e4" ]; then
+        rm -f "$WRAPPER_TMP"
+        die "Gradle wrapper SHA-256 verification failed"
+    fi
+    mv "$WRAPPER_TMP" "$WRAPPER_JAR"
 fi
 CLASSPATH=$WRAPPER_JAR
 
